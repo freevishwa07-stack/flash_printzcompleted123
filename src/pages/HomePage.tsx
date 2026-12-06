@@ -114,7 +114,7 @@ export default function HomePage() {
               Fresh Sticker Catalog Coming Soon
             </p>
             <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto">
-              New ready-to-order sticker packs are on the way. Until then, bring your own designs to life using our Custom Print Studio.
+              Turn any photo, logo, or illustration into waterproof vinyl stickers and crisp photo prints while our new curated packs are being prepared.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
               <Link
