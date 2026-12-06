@@ -1,0 +1,96 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", Inter, ui-sans-serif, system-ui, sans-serif;
+
+  --color-brand-50: #f5f3ff;
+  --color-brand-100: #ede9fe;
+  --color-brand-200: #ddd6fe;
+  --color-brand-300: #c4b5fd;
+  --color-brand-400: #a78bfa;
+  --color-brand-500: #8b5cf6;
+  --color-brand-600: #7c3aed;
+  --color-brand-700: #6d28d9;
+  --color-brand-800: #5b21b6;
+  --color-brand-900: #4c1d95;
+  --color-brand-950: #2e1065;
+
+  --color-electric-pink: #ec4899;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: #f8fafc;
+    color: #0f172a;
+    overflow-x: hidden;
+  }
+}
+
+.glass-panel {
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(226, 232, 240, 0.85);
+}
+
+.glass-panel-dark {
+  background: rgba(15, 23, 42, 0.78);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+@keyframes holoShimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.holographic-effect {
+  background: linear-gradient(
+    125deg,
+    rgba(124, 58, 237, 0.25),
+    rgba(236, 72, 153, 0.28),
+    rgba(245, 158, 11, 0.24),
+    rgba(16, 185, 129, 0.22),
+    rgba(79, 70, 229, 0.26)
+  );
+  background-size: 260% 260%;
+  animation: holoShimmer 6s ease infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .holographic-effect {
+    animation: none;
+  }
+}
+
+.die-cut-shadow {
+  filter: drop-shadow(0 12px 24px rgba(15, 23, 42, 0.18));
+}
+
+.die-cut-border-white {
+  box-shadow:
+    0 0 0 5px #ffffff,
+    0 12px 24px -6px rgba(15, 23, 42, 0.25);
+}
+
+.dark-auth-form input:-webkit-autofill,
+.dark-auth-form input:-webkit-autofill:hover,
+.dark-auth-form input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #ffffff;
+  -webkit-box-shadow: 0 0 0 1000px #020617 inset;
+  transition: background-color 5000s ease-in-out 0s;
+}
+
