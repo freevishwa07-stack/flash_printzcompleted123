@@ -114,7 +114,7 @@ export default function HomePage() {
               Fresh Sticker Catalog Coming Soon
             </p>
             <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto">
-              New studio drops are published directly by our team. You can upload your own artwork right now in Custom Print Studio.
+              New ready-to-order sticker packs are on the way. Until then, bring your own designs to life using our Custom Print Studio.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
               <Link
