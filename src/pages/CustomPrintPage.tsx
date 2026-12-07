@@ -8,12 +8,12 @@ import {
   Minus,
   Phone,
   Plus,
-  RefreshCw,
   ShoppingBag,
   Sparkles,
   Trash2,
   Upload,
   User,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useStore } from '../context/StoreContext';
@@ -21,6 +21,12 @@ import { compressImageForUpload } from '../lib/imageCompression';
 import { insertOrderResiliently } from '../lib/orderInsert';
 import { sanitizeFilename, supabase, uploadStorageFile } from '../lib/supabase';
 import type { Order } from '../types';
+
+interface UploadedArtwork {
+  id: string;
+  url: string;
+  fileName: string;
+}
 
 const PRINT_TYPES = [
   'Wall Sticker',
@@ -73,8 +79,7 @@ export default function CustomPrintPage() {
   const [phone, setPhone] = useState(profile?.phone || '');
   const [deliveryAddress, setDeliveryAddress] = useState(formattedDefaultAddr);
 
-  const [artworkUrl, setArtworkUrl] = useState('');
-  const [artworkFileName, setArtworkFileName] = useState('');
+  const [artworks, setArtworks] = useState<UploadedArtwork[]>([]);
   const [uploading, setUploading] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -91,16 +96,24 @@ export default function CustomPrintPage() {
     }
   }, [profile]);
 
-  const processArtworkFile = async (file: File) => {
-    if (!ALLOWED_MIME_TYPES.has(file.type) && !/\.(jpe?g|png|webp)$/i.test(file.name)) {
-      showToast('Please upload a JPEG, PNG, or WEBP image file.', 'error');
-      return;
+  const processArtworkFiles = async (fileList: FileList | File[]) => {
+    const incoming = Array.from(fileList);
+    if (incoming.length === 0) return;
+
+    const validFiles: File[] = [];
+    for (const file of incoming) {
+      if (!ALLOWED_MIME_TYPES.has(file.type) && !/\.(jpe?g|png|webp)$/i.test(file.name)) {
+        showToast(`${file.name}: Please upload a JPEG, PNG, or WEBP image file.`, 'error');
+        continue;
+      }
+      if (file.size > MAX_FILE_SIZE_BYTES) {
+        showToast(`${file.name}: File size must be 10MB or smaller.`, 'error');
+        continue;
+      }
+      validFiles.push(file);
     }
 
-    if (file.size > MAX_FILE_SIZE_BYTES) {
-      showToast('File size must be 10MB or smaller.', 'error');
-      return;
-    }
+    if (validFiles.length === 0) return;
 
     if (!user) {
       showToast('Please sign in or create an account to upload artwork.', 'info');
@@ -110,17 +123,32 @@ export default function CustomPrintPage() {
 
     setUploading(true);
     try {
-      const compressed = await compressImageForUpload(file, 1800, 0.88);
-      const cleanName = sanitizeFilename(file.name.replace(/\.[^.]+$/, ''));
-      const objectPath = `custom-artwork/${user.id}/${Date.now()}-${cleanName}.${compressed.extension}`;
-      const publicUrl = await uploadStorageFile(
-        compressed.blob,
-        objectPath,
-        compressed.contentType
+      const uploaded: UploadedArtwork[] = [];
+      for (let i = 0; i < validFiles.length; i++) {
+        const file = validFiles[i];
+        const compressed = await compressImageForUpload(file, 1800, 0.88);
+        const cleanName = sanitizeFilename(file.name.replace(/\.[^.]+$/, ''));
+        const uniqueSuffix = `${Date.now()}-${i}-${Math.random().toString(36).slice(2, 7)}`;
+        const objectPath = `custom-artwork/${user.id}/${uniqueSuffix}-${cleanName}.${compressed.extension}`;
+        const publicUrl = await uploadStorageFile(
+          compressed.blob,
+          objectPath,
+          compressed.contentType
+        );
+        uploaded.push({
+          id: uniqueSuffix,
+          url: publicUrl,
+          fileName: file.name,
+        });
+      }
+
+      setArtworks((prev) => [...prev, ...uploaded]);
+      showToast(
+        uploaded.length === 1
+          ? 'Artwork uploaded successfully!'
+          : `${uploaded.length} artwork files uploaded successfully!`,
+        'success'
       );
-      setArtworkUrl(publicUrl);
-      setArtworkFileName(file.name);
-      showToast('Artwork uploaded successfully!', 'success');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to upload artwork.', 'error');
     } finally {
@@ -129,32 +157,36 @@ export default function CustomPrintPage() {
   };
 
   const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const files = e.target.files ? Array.from(e.target.files) : [];
     e.target.value = '';
-    if (!file) return;
-    await processArtworkFile(file);
+    if (files.length === 0) return;
+    await processArtworkFiles(files);
   };
 
-  const handleDragOver = (e: DragEvent<HTMLLabelElement>) => {
+  const handleDragOver = (e: DragEvent<HTMLElement>) => {
     e.preventDefault();
     e.stopPropagation();
     setIsDragging(true);
   };
 
-  const handleDragLeave = (e: DragEvent<HTMLLabelElement>) => {
+  const handleDragLeave = (e: DragEvent<HTMLElement>) => {
     e.preventDefault();
     e.stopPropagation();
     setIsDragging(false);
   };
 
-  const handleDrop = async (e: DragEvent<HTMLLabelElement>) => {
+  const handleDrop = async (e: DragEvent<HTMLElement>) => {
     e.preventDefault();
     e.stopPropagation();
     setIsDragging(false);
-    const file = e.dataTransfer.files?.[0];
-    if (file) {
-      await processArtworkFile(file);
+    const files = e.dataTransfer.files;
+    if (files && files.length > 0) {
+      await processArtworkFiles(files);
     }
+  };
+
+  const removeArtwork = (id: string) => {
+    setArtworks((prev) => prev.filter((item) => item.id !== id));
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -164,8 +196,8 @@ export default function CustomPrintPage() {
       openAuthModal('signin');
       return;
     }
-    if (!artworkUrl) {
-      showToast('Please upload your artwork file first.', 'error');
+    if (artworks.length === 0) {
+      showToast('Please upload at least one artwork file first.', 'error');
       return;
     }
     const cleanPrintType = printType.trim();
@@ -193,6 +225,10 @@ export default function CustomPrintPage() {
         profile?.addresses[0]?.postalCode || '620019'
       );
 
+      const baseTitle = cleanPrintType.toLowerCase().startsWith('custom')
+        ? cleanPrintType
+        : `Custom ${cleanPrintType}`;
+
       const payload = {
         order_number: orderNumber,
         user_id: user.id,
@@ -207,21 +243,17 @@ export default function CustomPrintPage() {
         delivery_fee: 0,
         tax: 0,
         total_amount: 0,
-        items: [
-          {
-            productId: fallbackProduct?.id || 'custom-studio',
-            title: cleanPrintType.toLowerCase().startsWith('custom')
-              ? cleanPrintType
-              : `Custom ${cleanPrintType}`,
-            image: artworkUrl,
-            sizeLabel: cleanStickerSize,
-            finishName: 'Studio Standard',
-            quantity,
-            unitPrice: 0,
-            lineTotal: 0,
-            customArtworkUrl: artworkUrl,
-          },
-        ],
+        items: artworks.map((art, index) => ({
+          productId: fallbackProduct?.id || 'custom-studio',
+          title: artworks.length > 1 ? `${baseTitle} (#${index + 1})` : baseTitle,
+          image: art.url,
+          sizeLabel: cleanStickerSize,
+          finishName: 'Studio Standard',
+          quantity,
+          unitPrice: 0,
+          lineTotal: 0,
+          customArtworkUrl: art.url,
+        })),
         shipping_address: {
           id: `addr-${Date.now()}`,
           label: 'Custom Studio Delivery',
@@ -267,7 +299,8 @@ export default function CustomPrintPage() {
           </div>
           <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 text-xs text-slate-700">
             <p>
-              <strong>Print:</strong> {printType} ({stickerSize} · Qty {quantity})
+              <strong>Print:</strong> {printType} ({stickerSize} · Qty {quantity}
+              {artworks.length > 1 ? ` · ${artworks.length} designs` : ''})
             </p>
           </div>
           <div className="flex flex-col sm:flex-row gap-3 pt-2">
@@ -281,8 +314,7 @@ export default function CustomPrintPage() {
               type="button"
               onClick={() => {
                 setCreatedOrder(null);
-                setArtworkUrl('');
-                setArtworkFileName('');
+                setArtworks([]);
               }}
               className="flex-1 py-2.5 px-4 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-semibold"
             >
@@ -315,39 +347,72 @@ export default function CustomPrintPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-stretch">
           {/* Left Card: Upload Artwork */}
           <div className="lg:col-span-6 rounded-3xl bg-white border border-slate-200/80 shadow-sm p-6 sm:p-8 flex flex-col">
-            {artworkUrl ? (
-              <div className="flex-1 min-h-[380px] lg:min-h-[540px] rounded-2xl border-2 border-dashed border-brand-300 bg-slate-50/40 p-6 flex flex-col items-center justify-between gap-4">
+            {artworks.length > 0 ? (
+              <div
+                onDragOver={handleDragOver}
+                onDragLeave={handleDragLeave}
+                onDrop={handleDrop}
+                className={`flex-1 min-h-[380px] lg:min-h-[540px] rounded-2xl border-2 border-dashed p-5 flex flex-col justify-between gap-4 transition-colors ${
+                  isDragging
+                    ? 'border-brand-500 bg-brand-50/40'
+                    : 'border-brand-300 bg-slate-50/40'
+                }`}
+              >
                 <div className="w-full flex items-center justify-between gap-3 text-xs">
-                  <span className="font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full truncate">
-                    {artworkFileName || 'Uploaded Artwork'}
+                  <span className="font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
+                    {artworks.length} {artworks.length === 1 ? 'Photo' : 'Photos'} Uploaded
                   </span>
                   <button
                     type="button"
-                    onClick={() => {
-                      setArtworkUrl('');
-                      setArtworkFileName('');
-                    }}
+                    onClick={() => setArtworks([])}
                     className="inline-flex items-center gap-1 text-slate-500 hover:text-rose-600 font-semibold transition-colors shrink-0"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
-                    <span>Remove</span>
+                    <span>Clear All</span>
                   </button>
                 </div>
 
-                <div className="flex-1 w-full flex items-center justify-center overflow-hidden rounded-xl bg-white border border-slate-200/70 p-4">
-                  <img
-                    src={artworkUrl}
-                    alt="Uploaded custom print artwork"
-                    referrerPolicy="no-referrer"
-                    className="max-h-80 w-auto object-contain rounded-lg"
-                  />
+                <div
+                  className={`flex-1 w-full grid gap-3 overflow-y-auto max-h-[420px] pr-0.5 ${
+                    artworks.length === 1 ? 'grid-cols-1' : 'grid-cols-2'
+                  }`}
+                >
+                  {artworks.map((art, index) => (
+                    <div
+                      key={art.id}
+                      className="relative group rounded-xl bg-white border border-slate-200/80 p-2.5 flex flex-col gap-2"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => removeArtwork(art.id)}
+                        aria-label={`Remove ${art.fileName}`}
+                        className="absolute top-2 right-2 z-10 w-6 h-6 rounded-full bg-slate-900/75 hover:bg-rose-600 text-white flex items-center justify-center transition-colors"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                      <div className="flex-1 flex items-center justify-center overflow-hidden rounded-lg bg-slate-50 min-h-[140px]">
+                        <img
+                          src={art.url}
+                          alt={`Uploaded custom print artwork ${index + 1}`}
+                          referrerPolicy="no-referrer"
+                          className={`${
+                            artworks.length === 1 ? 'max-h-72' : 'max-h-36'
+                          } w-auto object-contain rounded`}
+                        />
+                      </div>
+                      <p className="text-[11px] font-medium text-slate-600 truncate px-0.5">
+                        #{index + 1} · {art.fileName}
+                      </p>
+                    </div>
+                  ))}
                 </div>
 
-                <label className="cursor-pointer inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 transition-colors">
-                  <RefreshCw className="w-3.5 h-3.5 text-brand-600" />
-                  <span>{uploading ? 'Uploading...' : 'Replace Artwork File'}</span>
+                <label className="cursor-pointer inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 transition-colors">
+                  <Plus className="w-3.5 h-3.5 text-brand-600" />
+                  <span>{uploading ? 'Uploading...' : 'Add More Photos'}</span>
                   <input
                     type="file"
+                    multiple
                     accept="image/jpeg,image/png,image/webp"
                     disabled={uploading}
                     onChange={handleFileChange}
@@ -370,13 +435,14 @@ export default function CustomPrintPage() {
                   <Upload className="w-7 h-7 text-pink-500" />
                 </div>
                 <p className="text-lg font-extrabold text-slate-900">
-                  {uploading ? 'Uploading File...' : 'Upload File'}
+                  {uploading ? 'Uploading Files...' : 'Upload Files'}
                 </p>
                 <p className="text-xs sm:text-sm font-medium text-slate-400 mt-1">
-                  JPEG, PNG, WEBP (Max 10MB)
+                  Select or drag &amp; drop one or more photos · JPEG, PNG, WEBP (Max 10MB each)
                 </p>
                 <input
                   type="file"
+                  multiple
                   accept="image/jpeg,image/png,image/webp"
                   disabled={uploading}
                   onChange={handleFileChange}

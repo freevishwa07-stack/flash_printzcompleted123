@@ -12,8 +12,11 @@ interface ApiResponse extends ServerResponse {
 
 function sendJson(res: ApiResponse, statusCode: number, payload: unknown) {
   if (typeof res.status === 'function' && typeof res.json === 'function') {
-    res.status(statusCode).json(payload);
-    return;
+    const target = res.status(statusCode);
+    if (typeof target.json === 'function') {
+      target.json(payload);
+      return;
+    }
   }
   res.statusCode = statusCode;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');

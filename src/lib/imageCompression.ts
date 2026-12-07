@@ -6,6 +6,22 @@ export interface CompressedUploadResult {
 
 const RASTER_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
+async function loadImageViaDataUrl(file: File): Promise<HTMLImageElement> {
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Failed to read image file.'));
+    reader.readAsDataURL(file);
+  });
+
+  return new Promise<HTMLImageElement>((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error('Failed to decode image for compression.'));
+    image.src = dataUrl;
+  });
+}
+
 export async function compressImageForUpload(
   file: File,
   maxDimension = 1400,
@@ -20,18 +36,32 @@ export async function compressImageForUpload(
     };
   }
 
-  const objectUrl = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const image = new Image();
-      image.onload = () => resolve(image);
-      image.onerror = () => reject(new Error('Failed to decode image for compression.'));
-      image.src = objectUrl;
-    });
+  let bitmap: ImageBitmap | null = null;
+  let fallbackImg: HTMLImageElement | null = null;
 
-    const scale = Math.min(1, maxDimension / Math.max(img.width, img.height));
-    const width = Math.max(1, Math.round(img.width * scale));
-    const height = Math.max(1, Math.round(img.height * scale));
+  try {
+    let sourceWidth = 0;
+    let sourceHeight = 0;
+
+    if (typeof createImageBitmap === 'function') {
+      try {
+        bitmap = await createImageBitmap(file);
+        sourceWidth = bitmap.width;
+        sourceHeight = bitmap.height;
+      } catch {
+        fallbackImg = await loadImageViaDataUrl(file);
+        sourceWidth = fallbackImg.width;
+        sourceHeight = fallbackImg.height;
+      }
+    } else {
+      fallbackImg = await loadImageViaDataUrl(file);
+      sourceWidth = fallbackImg.width;
+      sourceHeight = fallbackImg.height;
+    }
+
+    const scale = Math.min(1, maxDimension / Math.max(sourceWidth, sourceHeight));
+    const width = Math.max(1, Math.round(sourceWidth * scale));
+    const height = Math.max(1, Math.round(sourceHeight * scale));
 
     const canvas = document.createElement('canvas');
     canvas.width = width;
@@ -45,7 +75,11 @@ export async function compressImageForUpload(
       };
     }
 
-    ctx.drawImage(img, 0, 0, width, height);
+    if (bitmap) {
+      ctx.drawImage(bitmap, 0, 0, width, height);
+    } else if (fallbackImg) {
+      ctx.drawImage(fallbackImg, 0, 0, width, height);
+    }
 
     const compressedBlob = await new Promise<Blob | null>((resolve) =>
       canvas.toBlob((blob) => resolve(blob), 'image/webp', quality)
@@ -65,6 +99,6 @@ export async function compressImageForUpload(
       contentType: 'image/webp',
     };
   } finally {
-    URL.revokeObjectURL(objectUrl);
+    bitmap?.close();
   }
 }
