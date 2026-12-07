@@ -35,6 +35,7 @@ interface AuthContextValue {
   closeAuthModal: () => void;
   signInCustomer: (email: string, password: string) => Promise<void>;
   signUpCustomer: (payload: SignUpPayload) => Promise<{ needsEmailConfirmation: boolean }>;
+  signInWithGoogle: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   verifyAdminKey: (securityKey: string) => Promise<boolean>;
   signOut: () => Promise<void>;
@@ -97,11 +98,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       console.error('Failed to fetch user profile:', error.message);
       const fallback: UserProfile = {
         id: authUser.id,
-        name: String(authUser.user_metadata?.name || authUser.email?.split('@')[0] || 'Customer'),
+        name: String(
+          authUser.user_metadata?.full_name ||
+            authUser.user_metadata?.name ||
+            authUser.email?.split('@')[0] ||
+            'Customer'
+        ),
         email: authUser.email || '',
         phone: String(authUser.user_metadata?.phone || ''),
         role: 'customer',
-        avatar: '',
+        avatar: String(authUser.user_metadata?.avatar_url || authUser.user_metadata?.picture || ''),
         addresses: [],
       };
       setProfile(fallback);
@@ -116,10 +122,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const insertRow = {
       id: authUser.id,
-      name: String(authUser.user_metadata?.name || authUser.email?.split('@')[0] || 'Customer'),
+      name: String(
+        authUser.user_metadata?.full_name ||
+          authUser.user_metadata?.name ||
+          authUser.email?.split('@')[0] ||
+          'Customer'
+      ),
       email: authUser.email || '',
       phone: String(authUser.user_metadata?.phone || ''),
       role: 'customer',
+      avatar: String(authUser.user_metadata?.avatar_url || authUser.user_metadata?.picture || ''),
       addresses: [],
     };
 
@@ -270,6 +282,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { needsEmailConfirmation: true };
   }, [fetchOrCreateProfile]);
 
+  const signInWithGoogle = useCallback(async () => {
+    if (!supabase) {
+      throw new Error('Supabase is not configured. Please set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.');
+    }
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: window.location.origin,
+      },
+    });
+    if (error) throw new Error(error.message);
+  }, []);
+
   const resetPassword = useCallback(async (email: string) => {
     if (!supabase) {
       throw new Error('Supabase is not configured. Please set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.');
@@ -361,6 +386,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       closeAuthModal,
       signInCustomer,
       signUpCustomer,
+      signInWithGoogle,
       resetPassword,
       verifyAdminKey,
       signOut,
@@ -381,6 +407,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signInCustomer,
       signOut,
       signUpCustomer,
+      signInWithGoogle,
       updateProfile,
       user,
       verifyAdminKey,
