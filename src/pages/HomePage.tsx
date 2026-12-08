@@ -114,7 +114,7 @@ export default function HomePage() {
               Fresh Sticker Catalog Coming Soon
             </p>
             <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto">
-              Want something unique today? Start designing your own custom stickers in seconds—no minimum wait needed.
+              Handpicked sticker drops will be added here soon. Meanwhile, upload your favorite artwork to print custom stickers made just for you.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
               <Link
